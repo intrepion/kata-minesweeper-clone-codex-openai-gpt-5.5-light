@@ -99,3 +99,51 @@ test("expert board keeps its settled dimensions on mobile viewport", async ({ pa
   await expect(page.getByTestId("cell-29-15")).toBeVisible();
   await expect(page.getByTestId("status")).toContainText("30 x 16, 99 mines");
 });
+
+test("difficulty persists with an invalid query and the reset button restores the board", async ({ page }) => {
+  await page.goto("/vite.html?difficulty=bogus&seed=0");
+  await expect(page.getByTestId("status")).toContainText("9 x 9, 10 mines");
+  await page.getByTestId("difficulty").selectOption("intermediate");
+  await expect(page.getByTestId("cell-15-15")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("difficulty")).toHaveValue("intermediate");
+  await expect(page.getByTestId("status")).toContainText("16 x 16, 40 mines");
+
+  const first = page.getByTestId("cell-0-0");
+  await first.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const next = page.getByTestId("cell-0-1");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(next).toHaveClass(/cell-revealed/);
+  await page.getByTestId("reset").click();
+  await expect(next).toHaveClass(/cell-hidden/);
+  await expect(page.getByTestId("mine-counter")).toHaveText("040");
+  await expect(page.getByTestId("timer")).toHaveText("000");
+});
+
+test("touch hold flags a cell, while moving out cancels the hold", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/vite.html?difficulty=beginner&seed=178");
+  const reset = page.getByTestId("reset");
+  const hold = page.getByTestId("cell-2-2");
+  const cancel = page.getByTestId("cell-3-2");
+  const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
+
+  await hold.dispatchEvent("pointerdown", touch);
+  await expect(reset).toHaveText(":O");
+  await page.clock.fastForward(500);
+  await expect(hold).toHaveText("F");
+  await expect(hold).toHaveAttribute("aria-label", "Cell 3, 3, flagged");
+  await expect(page.getByTestId("mine-counter")).toHaveText("009");
+
+  await cancel.dispatchEvent("pointerdown", touch);
+  await expect(reset).toHaveText(":O");
+  await cancel.dispatchEvent("pointerleave", touch);
+  await expect(reset).toHaveText(":)");
+  await page.clock.fastForward(500);
+  await expect(cancel).not.toHaveAttribute("aria-label", /flagged/);
+  await expect(page.getByTestId("mine-counter")).toHaveText("009");
+});
