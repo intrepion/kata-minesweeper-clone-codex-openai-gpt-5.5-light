@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGame, getCell, revealCell, toggleFlag, chordCell, moveFocus } from "./engine";
+import { createGame, getCell, revealCell, toggleFlag, chordCell, moveFocus, updateElapsed } from "./engine";
 
 describe("Minesweeper game engine", () => {
   it("creates the settled beginner board", () => {
@@ -105,4 +105,33 @@ describe("Minesweeper game engine", () => {
     game = moveFocus(game, "down");
     expect(game.focused).toEqual({ x: 1, y: 1 });
   });
+});
+
+it("ignores flagged and already-revealed cells, and stops taking moves after a round ends", () => {
+  const opening = { x: 0, y: 0 };
+  const ready = createGame({ difficulty: "beginner" });
+  expect(Number.isFinite(ready.seed)).toBe(true);
+  expect(updateElapsed(ready, 5000)).toBe(ready);
+  expect(() => getCell(ready, {x: 0, y: ready.difficulty.height})).toThrow("outside the board");
+  const flagged = toggleFlag(ready, opening);
+  expect(revealCell(flagged, opening, 500)).toBe(flagged);
+  const playing = revealCell(toggleFlag(flagged, opening), opening, 1000);
+  expect(revealCell(playing, opening, 2000)).toBe(playing);
+  expect(toggleFlag(playing, opening)).toBe(playing);
+  const mine = playing.board.find(cell => cell.hasMine)!;
+  const lost = revealCell(playing, mine, 3000);
+  expect(lost.status).toBe("lost");
+  expect(toggleFlag(lost, opening)).toBe(lost);
+  expect(revealCell(lost, opening, 4000)).toBe(lost);
+  expect(updateElapsed(lost, 6000)).toBe(lost);
+});
+
+it("starts the timer for a supplied pre-laid ready board without moving the mines", () => {
+  const playing = revealCell(createGame({ difficulty: "beginner", seed: 20 }), { x: 0, y: 0 }, 1000);
+  const ready = { ...playing, status: "ready" as const, startedAt: null };
+  const hiddenSafe = ready.board.find(cell => !cell.hasMine && !cell.revealed)!;
+  const next = revealCell(ready, hiddenSafe, 2000);
+  expect(next.startedAt).toBe(2000);
+  expect(next.board.filter(cell => cell.hasMine).map(cell => [cell.x,cell.y]))
+    .toEqual(ready.board.filter(cell => cell.hasMine).map(cell => [cell.x,cell.y]));
 });
