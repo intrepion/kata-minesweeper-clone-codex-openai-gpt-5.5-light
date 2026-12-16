@@ -6,5 +6,7 @@ export default {
  webServer:{...base.webServer,cwd:fileURLToPath(new URL('../../',import.meta.url)),
   command:'node node_modules/vite/bin/vite.js --config .github/coverage/vite.config.mjs',
   url:'http://127.0.0.1:43861/vite.html', reuseExistingServer:false},
- use:{...base.use,baseURL:'http://127.0.0.1:43861'}
+ use:{...base.use,baseURL:'http://127.0.0.1:43861',...(process.env.COVERAGE_LOCAL_SANDBOX==='1'?{
+  launchOptions:{...base.use?.launchOptions,chromiumSandbox:true},trace:'off',screenshot:'off'
+ }:{})}
 };

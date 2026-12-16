@@ -147,3 +147,41 @@ test("touch hold flags a cell, while moving out cancels the hold", async ({ page
   await expect(cancel).not.toHaveAttribute("aria-label", /flagged/);
   await expect(page.getByTestId("mine-counter")).toHaveText("009");
 });
+
+test("an incorrect flag can satisfy the count but keyboard chording still loses and labels the error", async ({ page }) => {
+  const seed = 20;
+  const game = revealCell(createGame({ difficulty: "beginner", seed }), { x: 0, y: 0 }, 0);
+  const example = game.board.flatMap(number => {
+    if (!number.revealed || number.adjacentMines !== 1) return [];
+    const wrong = game.board.find(cell => !cell.revealed && !cell.hasMine
+      && Math.abs(cell.x - number.x) <= 1 && Math.abs(cell.y - number.y) <= 1);
+    return wrong ? [{ number, wrong }] : [];
+  })[0];
+  expect(example).toBeDefined();
+  const { number, wrong } = example!;
+  await page.goto(`/vite.html?difficulty=beginner&seed=${seed}`);
+  await page.getByTestId("cell-0-0").click();
+  const wrongCell = page.getByTestId(`cell-${wrong.x}-${wrong.y}`);
+  await wrongCell.click({ button: "right" });
+  const numberCell = page.getByTestId(`cell-${number.x}-${number.y}`);
+  await numberCell.focus();
+  await page.keyboard.press("a");
+  await expect(numberCell).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("status")).toContainText("Lost after");
+  await expect(wrongCell).toHaveText("X");
+  await expect(wrongCell).toHaveAttribute("aria-label", /incorrectly flagged/);
+  await expect(page.locator(".cell-exploded")).toHaveCount(1);
+});
+
+test("entry with a missing app root reports the launch error clearly", async ({ page }) => {
+  await page.route("**/vite.html?missing-root=1", async (route) => {
+    const response = await route.fetch();
+    const contents = await response.text();
+    expect(contents).toContain('id="app"');
+    await route.fulfill({response, body:contents.replace('id="app"','id="missing-app"')});
+  });
+  const error = page.waitForEvent("pageerror");
+  await page.goto("/vite.html?missing-root=1");
+  expect((await error).message).toBe("App root was not found.");
+});
